@@ -134,7 +134,9 @@ const OPS = Dict{Symbol,Any}(
 
 function UNSOLVED(op, out)
     str = string(out)
-    occursin(r"Integral\(|Limit\(|zoo|AccumBounds|Transform\(|\bSum\(|\bProduct\(|\+ O\(|polylog\(", str) && return true
+    occursin(r"Integral\(|Limit\(|zoo|AccumBounds|Transform\(|\bSum\(|\bProduct\(|\+ O\(", str) && return true
+    # a value left as polylog(2, 1/2) is not evaluated, but an antiderivative in polylogarithms is an answer
+    op in (:integrate, :integrate_text) || !occursin("polylog(", str) || return true
     out isa AbstractVector && isempty(out) && return true
     false
 end
