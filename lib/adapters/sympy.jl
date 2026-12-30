@@ -51,7 +51,8 @@ GROEBNER(polys, vars) = collect(S.groebner(polys, vars...; order = "lex").exprs)
 DET(rows) = S.Matrix([rows[i][j] for i in eachindex(rows), j in eachindex(rows[1])]).det()
 EIGENVALS(rows) = collect(keys(S.Matrix([rows[i][j] for i in eachindex(rows), j in eachindex(rows[1])]).eigenvals()))
 SUM(f, k, lo, hi) = S.summation(f, (k, lo, hi))
-IFACTOR(nn) = S.factorint(Sym(nn))
+# plain integers: `Int` of a SymPy integer raises, so the check could not read the exponents
+IFACTOR(nn) = [parse(BigInt, string(p)) => parse(Int, string(e)) for (p, e) in S.factorint(Sym(nn))]
 function ASSUME_SIMPLIFY(expr, x)
     xp = S.symbols("x"; positive = true)
     simplify(subs(expr, x => xp))
