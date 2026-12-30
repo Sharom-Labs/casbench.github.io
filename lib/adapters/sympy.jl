@@ -94,11 +94,23 @@ EXPAND_DIFF_TEXT(s, v) = S.diff(S.expand(stext(s)), S.Symbol(v))
 SERIES_TEXT(s, v, x0, nn) = S.series(stext(s), S.Symbol(v), x0, nn + 1).removeO()
 SUBS_TEXT(s, rules) = stext(s).subs(Dict(S.Symbol(l) => stext(r) for (l, r) in rules))
 EVAL_TEXT(s, pt) = N(stext(s).subs(Dict(S.Symbol(k) => v for (k, v) in pt)))
+# compiled and called from Python, as a SymPy user does: lambdify looks at its caller's Python frame, which a call from
+# Julia does not have, and a function returned to Julia is wrapped in a Sym, whose call is a substitution
+const lambdify_calls = PyC.pyexec(@NamedTuple{lambdify_calls}, """
+from time import perf_counter
+from sympy import lambdify
+def lambdify_calls(variables, expr, points):
+    f = lambdify(variables, expr, modules="math")
+    start = perf_counter()
+    values = [f(*p) for p in points]
+    return values, perf_counter() - start
+""", @__MODULE__).lambdify_calls
 function CODEGEN_TEXT(s, vars, points)
-    fn = S.lambdify([S.Symbol(v) for v in vars], stext(s); modules = "math")
-    vals = Any[]; t0 = time_ns()
-    for p in points; push!(vals, PyC.pyconvert(Float64, fn(p...))); end
-    CodegenAnswer(vals, (time_ns() - t0) / 1e9, "lambdify: $(length(vals)) calls")
+    pyvars = PyC.pylist([getfield(S.Symbol(v), :o) for v in vars])
+    pypoints = PyC.pylist([PyC.pytuple(p) for p in points])
+    values, elapsed = lambdify_calls(pyvars, getfield(stext(s), :o), pypoints)
+    vals = PyC.pyconvert(Vector{Float64}, values)
+    CodegenAnswer(vals, PyC.pyconvert(Float64, elapsed), "lambdify: $(length(vals)) calls")
 end
 
 const OPS = Dict{Symbol,Any}(
