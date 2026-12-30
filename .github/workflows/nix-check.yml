@@ -1,0 +1,36 @@
+name: Nix build with Bela
+on:
+  push:
+    branches: [nix-check]
+permissions:
+  contents: read
+jobs:
+  nix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Build the development shell and the bench program
+        run: |
+          df -h / | tail -1
+          nix develop --command true
+          nix build .#bench --no-link --print-out-paths
+          df -h / | tail -1
+      - name: Bela and SymPy side by side
+        run: |
+          nix develop --command python3 -c "import sympy, sys; print(sympy.__file__, sympy.__version__, sys.version); assert 'sympy_bela' not in sympy.__file__"
+          BELA_AUTO=1 nix develop --command python3 -c "import sympy; print(sympy.__file__); from sympy.abc import x; print(sympy.integrate(sympy.sin(x)**3, x)); assert 'sympy_bela' in sympy.__file__"
+      - name: Install the locked Julia packages
+        run: nix develop --command julia --startup-file=no --project=envs/sympy -e 'using Pkg; Pkg.instantiate()'
+      - name: Adapter tests
+        run: |
+          for system in bela sympy; do
+            echo "== $system"
+            nix develop --command julia --startup-file=no --project=envs/sympy test/bela_adapter.jl $system
+          done
+      - name: Bench D with Bela, through the bench program (no measurement)
+        run: |
+          BENCH_BD_SYSTEMS=bela BENCH_HOST=runner nix run .#bench -- D
+          git status --short | head -20
+          grep -rhi bela results/runner | head -40
