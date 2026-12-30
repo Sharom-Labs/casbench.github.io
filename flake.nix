@@ -128,7 +128,7 @@
         fi
         exec ${sageFhs}/bin/casbench-pixi run --locked --manifest-path "$d/envs/sage/pixi.toml" maxima "$@"
       '';
-      runtimeInputs = [ julia python pkgs.git pkgs.util-linux pkgs.coreutils maxima pkgs.fricas sage pkgs.giac pkgs.macaulay2 pkgs.nodejs_26 mathilda ];
+      runtimeInputs = [ julia python pkgs.git pkgs.util-linux pkgs.coreutils maxima pkgs.fricas sage pkgs.giac pkgs.macaulay2 pkgs.nodejs_26 ];
       envHook = ''
         export JULIA_PYTHONCALL_EXE=${python}/bin/python3
         export JULIA_CONDAPKG_BACKEND=Null
