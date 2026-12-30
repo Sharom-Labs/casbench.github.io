@@ -2,11 +2,13 @@
 # result whose text contains polylog( for one returned unevaluated, so that such an integral was recorded unsolved
 # without a check (bench H case 70 of the run 20261206_host2_full_faa387a). An unevaluated integral stays unsolved.
 #
-#   julia --project=envs/sympy test/sympy_polylog.jl
+#   julia --project=envs/sympy test/sympy_polylog.jl [sympy|bela]
 using Test
 include(joinpath(@__DIR__, "..", "lib", "common.jl"))
 using .BenchCommon
-include(joinpath(@__DIR__, "..", "lib", "adapters", "sympy.jl"))
+system = isempty(ARGS) ? "sympy" : only(ARGS)
+system in ("sympy", "bela") || error("unknown adapter")
+include(joinpath(@__DIR__, "..", "lib", "adapters", system * ".jl"))
 include(joinpath(@__DIR__, "..", "lib", "integration_check.jl"))
 
 @testset "antiderivatives in polylogarithms" begin

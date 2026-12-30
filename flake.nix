@@ -74,7 +74,22 @@
         pythonImportsCheck = [ "grobx" ];
         meta.license = pkgs.lib.licenses.gpl3Only;
       };
-      python = pkgs.python3.withPackages (p: [ p.sympy p.numpy grobx ]);
+      # Bela (sympy-bela, MIT OR Apache-2.0 OR BSD-3-Clause), the Linux x86-64 wheel of PyPI, pinned by its hash.
+      # SymPy is not replaced: Bela answers `import sympy` only in a process with BELA_AUTO=1, which
+      # lib/adapters/bela.jl sets.
+      bela = pkgs.python3Packages.buildPythonPackage {
+        pname = "sympy-bela";
+        version = "0.1.3";
+        format = "wheel";
+        src = pkgs.fetchurl {
+          url = "https://files.pythonhosted.org/packages/7f/c0/aef7ff5f56bbd388684bbf2c3e638df45b55134fb2a06fac9c39a627cfe0/sympy_bela-0.1.3-cp312-abi3-manylinux_2_28_x86_64.whl";
+          hash = "sha256-imjFcsOXywoAGOp+v4vr96JwJ0ty9gAJrnIOy9Bt3NE=";
+        };
+        nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+        dependencies = [ pkgs.python3Packages.mpmath ];
+        pythonImportsCheck = [ "sympy_bela" ];
+      };
+      python = pkgs.python3.withPackages (p: [ p.sympy p.numpy grobx bela ]);
       # the CortexJS Compute Engine (MathJSON, JavaScript), pinned by the npm tarball; driven by Node.js
       computeEngine = pkgs.fetchzip {
         url = "https://registry.npmjs.org/@cortex-js/compute-engine/-/compute-engine-0.210.1.tgz";

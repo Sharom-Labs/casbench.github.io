@@ -18,6 +18,13 @@ interpreter that can `import sympy` (set `JULIA_PYTHONCALL_EXE` to it and
 `JULIA_CONDAPKG_BACKEND=Null`, otherwise CondaPkg installs its own), and
 network access for `Pkg.instantiate`.
 
+Bela (`bela`) needs a Python with the package `sympy-bela` (0.1.3, pinned
+in `flake.nix`): install it in the interpreter used for SymPy,
+or name another one, for instance of a virtual environment with a local
+build, in `BENCH_BELA_PYTHON`. Each system runs in its own process, and only
+Bela's sets `BELA_AUTO=1`, which makes `import sympy` give Bela, so SymPy is
+measured as before.
+
 Every bench/system pair runs in its own Julia process with one thread, from
 its own environment under `envs/`, under `lib/supervise.jl`, which enforces a
 per-case time limit (`BENCH_TIMEOUT_<bench>`, read by `run_all.jl`; defaults B 120 s, C 600 s, D 120 s, E 60 s,
@@ -224,6 +231,9 @@ are now `unsolved`; older results may classify them as `verified`.
 
 `lib/adapters/{giac,symbolics,sympy,symj,symengine,groebner,msolve}.jl` define the same
 small interface (`OPS`, `EVAL`, `NTERMS`, `NFACTORS`, `UNSOLVED`, `VERSIONS`).
+`bela` is SymPy's adapter and SymPy's bench E tasks, included and not copied, on
+Bela, which offers SymPy's interface; it adds the one operation of bench D
+that Bela has and SymPy does not, the Z-transform.
 The subprocess adapters (`maxima`, `fricas`, `sage_<engine>`, `macaulay2`;
 `computeengine` keeps one Node.js process per worker) start one process per case, with a script that prints the answer, the
 system's own wall time of the call (reported as the warm time; the first-call

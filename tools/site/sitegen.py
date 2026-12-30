@@ -93,7 +93,7 @@ STATUS_HELP = {
 }
 FIXED_KEYS = {"host", "kernel", "cpu", "memory_GiB", "julia", "julia_threads", "bench"}
 # the supervisor records a timeout or a crash under the system key, not the label
-SYSTEM_LABELS = {"giac": "Giac.jl", "symbolics": "Symbolics.jl", "sympy": "SymPy", "symj": "SymJ.jl",
+SYSTEM_LABELS = {"giac": "Giac.jl", "symbolics": "Symbolics.jl", "sympy": "SymPy", "bela": "Bela", "symj": "SymJ.jl",
                  "primes": "Primes.jl factor", "pari": "LibPARI.jl factors", "groebner": "Groebner.jl",
                  "msolve": "msolve (AlgebraicSolving.jl)", "maxima": "Maxima", "fricas": "FriCAS",
                  "sage_giac": "Sage/Giac", "sage_maxima": "Sage/Maxima", "sage_fricas": "Sage/FriCAS", "sage_sympy": "Sage/SymPy",
@@ -273,6 +273,8 @@ TIMEOUTS = {"A_interfaces": ("BENCH_TIMEOUT_A_INTERFACES", 120), "B_cas": ("BENC
             "I_scale": ("BENCH_TIMEOUT_I", 300), "J_rur": ("BENCH_TIMEOUT_G", 300)}
 SUBPROCESS_SYSTEMS = {"maxima", "fricas", "sage_giac", "sage_maxima", "sage_fricas", "sage_sympy", "sage_singular",
                       "macaulay2", "grobx", "computeengine", "mathilda"}
+# a system that runs from the Julia environment of another one
+ENVIRONMENTS = {"bela": "sympy"}
 SYSTEM_KEYS = {v: k for k, v in SYSTEM_LABELS.items()}
 
 
@@ -286,7 +288,7 @@ def rerun_command(bench, system, idx):
     if bench == "C_ifactor":
         return (f"BENCH_STOP={idx} julia --startup-file=no -t 1 --project=envs/intfactor C_ifactor/worker.jl "
                 f"C_ifactor {key} out.tsv {idx} progress")
-    env = "subprocess" if key in SUBPROCESS_SYSTEMS else key
+    env = "subprocess" if key in SUBPROCESS_SYSTEMS else ENVIRONMENTS.get(key, key)
     return f"BENCH_STOP={idx} julia --startup-file=no -t 1 --project=envs/{env} lib/worker.jl {bench} {key} out.tsv {idx} progress"
 
 
@@ -967,7 +969,7 @@ class Site:
             return self._task_cache[key]
         out = {}
         if key == "E_suite":
-            for sk, label in (("giac", "Giac.jl"), ("sympy", "SymPy"), ("symbolics", "Symbolics.jl"), ("symj", "SymJ.jl")):
+            for sk, label in (("giac", "Giac.jl"), ("sympy", "SymPy"), ("sympy", "Bela"), ("symbolics", "Symbolics.jl"), ("symj", "SymJ.jl")):
                 p = self.root / "E_suite" / f"tasks_{sk}.jl"
                 if not p.exists():
                     continue

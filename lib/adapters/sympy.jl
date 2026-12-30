@@ -2,7 +2,7 @@
 using SymPyPythonCall
 const S = SymPyPythonCall.sympy
 
-const SYSTEM = "SymPy"
+const SYSTEM = isdefined(Main, :SYMPY_INTERFACE_OF) ? SYMPY_INTERFACE_OF : "SymPy"      # Bela: see bela.jl
 @syms x y z u v a b c s t k n
 @syms d e f g h m p q r j i A B C D F w   # the parameters of bench F, w for bench I
 const VAR = Dict{Symbol,Any}(:x => x, :y => y, :z => z, :u => u, :v => v, :a => a, :b => b, :c => c,
