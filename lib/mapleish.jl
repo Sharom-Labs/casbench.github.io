@@ -175,14 +175,10 @@ module Fns
     # negative real on the other side of its cut; +0.0 gives the principal value every system gives (test/integration_cuts.jl)
     _cz(z::Complex) = complex(real(z), imag(z) + 0.0)
     _cz(z) = z
-    using SpecialFunctions: gamma, zeta, erf, erfc, erfi, expinti, expint, sinint, cosint
-    # functions Base lacks or whose real version throws on the complex plane
-    sinhint(z) = error("Shi: not evaluated")
-    coshint(z) = error("Chi: not evaluated")
-    lambertw(z) = error("LambertW: not evaluated")
-    polylog(n, z) = error("polylog: not evaluated")
-    FresnelC(z) = error("FresnelC: not evaluated")
-    FresnelS(z) = error("FresnelS: not evaluated")
+    using SpecialFunctions: gamma, zeta, erf, erfc, erfi, expint
+    # polylog, expinti, sinint, cosint, sinhint, coshint, FresnelC, FresnelS and lambertw at complex arguments
+    include("special_functions.jl")
+    # functions of no integrand of benches F and H (they occur in references only, which are not evaluated)
     EllipticF(z, m) = error("EllipticF: not evaluated")
     EllipticE(z, m) = error("EllipticE: not evaluated")
     EllipticPi(z, n, m) = error("EllipticPi: not evaluated")
