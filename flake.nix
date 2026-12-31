@@ -79,11 +79,11 @@
       # lib/adapters/bela.jl sets.
       bela = pkgs.python3Packages.buildPythonPackage {
         pname = "sympy-bela";
-        version = "0.1.4";
+        version = "0.1.5";
         format = "wheel";
         src = pkgs.fetchurl {
-          url = "https://files.pythonhosted.org/packages/60/c9/64fc1288f6b2178967c74ba512236a83b4c91e5b7d3069b6e1014bc94885/sympy_bela-0.1.4-cp312-abi3-manylinux_2_28_x86_64.whl";
-          hash = "sha256-rYkRtwhnhdGBoO6+iRa7dWrDZFGg7YKKT0XnB06I0R8=";
+          url = "https://files.pythonhosted.org/packages/8f/36/18cf1661e67e76eb9bffa24e7db17d2b658b3fa3af9efef8b27fc0ddc22f/sympy_bela-0.1.5-cp312-abi3-manylinux_2_28_x86_64.whl";
+          hash = "sha256-2Ub8d5i8FNgQTQ+7/lxtYRrt42VCG+xD/LGlVEmF83I=";
         };
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];
         dependencies = [ pkgs.python3Packages.mpmath ];
