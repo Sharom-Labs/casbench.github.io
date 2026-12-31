@@ -25,7 +25,7 @@ Base.string(a::MaximaAnswer) = a.text
 
 # points of the check (FPOINTS, h, the complex stencil and the second parameter set: lib/common.jl, integration_points)
 check_points(integrand, params) =
-    integration_points(params, Main.FPOINTS, Main.complex_sample_enabled(integrand, params), Main.FCOMPLEX_POINT)
+    integration_points(params, Main.check_xs(integrand, params), Main.complex_sample_enabled(integrand, params), Main.FCOMPLEX_POINT)
 maxima_point(z) = iszero(imag(z)) ? string(real(z)) : "(" * string(real(z)) * "+(" * string(imag(z)) * ")*%i)"
 # only the parameters the integrand uses
 param_list(integrand, params) = ["$k=$(v)" for (k, v) in params if occursin(Regex("\\b$k\\b"), integrand)]

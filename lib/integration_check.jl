@@ -38,6 +38,12 @@ const FPARAMS2 = reversed_params(FPARAMS)
 # Fixed candidate points in (0, 1); per-case singular or non-real points are
 # skipped after checking the integrand at x and x ± h. Arithmetic is Float64.
 const FPOINTS = (0.21, 0.31, 0.43, 0.57, 0.71, 0.83)
+# Further points for an integrand that is not real, finite, and off its cuts at four of FPOINTS (sqrt(x-2) at none of
+# them): real ones beyond 1, then points off the real axis in both half planes, where an antiderivative has the
+# integrand as its derivative too, in principal values. Until 2026-12-31 no answer to such a case could be verified.
+const FEXTRA_REAL = (1.3, 1.7, 2.3, 3.1)
+const FEXTRA_COMPLEX = (0.37 + 0.41im, 0.83 - 0.29im, 1.7 + 0.6im, 2.9 - 0.8im, 0.52 - 0.67im, 1.2 + 0.35im)
+const FEXTRA = (FEXTRA_REAL..., FEXTRA_COMPLEX...)
 const FNAMES = Symbol[:x; sort!(collect(keys(FPARAMS)); by = string)]
 
 # Only expressions built from entire operations with nonnegative integer
@@ -159,6 +165,71 @@ function on_cut(fev, pt, fx; eps = 1e-12)
     false
 end
 
+# the value of the integrand at the point x0, or nothing where the check can't use the point: a pole, a jump or a branch
+# cut within the stencil x0 +- h and, on the real axis, a value that is not real
+function usable_value(fev, params, x0; h = 1e-5)
+    at(x) = (q = Dict{Symbol,Number}(params); q[:x] = x; try fev(q) catch; nothing end)
+    vals = (at(x0), at(x0 + h), at(x0 - h))
+    any(v -> v === nothing || !isfinite(abs(v)), vals) && return nothing
+    f = vals[1]
+    if x0 isa Real
+        any(v -> abs(imag(v)) > 1e-9 * max(abs(v), 1.0), vals) && return nothing
+        on_cut(fev, Dict{Symbol,Float64}(k => k === :x ? x0 : v for (k, v) in merge(params, Dict(:x => x0))), real(f)) && return nothing
+    end
+    any(v -> abs(v - f) > 1e-2 * max(abs(f), 1.0), vals) && return nothing
+    f
+end
+
+# the value of an answer at a point, or nothing where it has none: a system's infinity or an expression left symbolic makes
+# EVAL raise in some adapters, which until 2026-12-31 ended the whole check, the points already right included
+function answer_value(out, pt)
+    try
+        EVAL(out, pt)
+    catch err
+        err isa InterruptException && rethrow()
+        nothing
+    end
+end
+
+# whether the integrand can be checked at four of FPOINTS with these parameter values
+enough_real_points(fev, params) = count(x0 -> usable_value(fev, params, x0) !== nothing, FPOINTS) >= 4
+
+"""
+    check_xs(integrand, params)
+
+The points x of the check for an adapter that evaluates its answer inside the system: FPOINTS, and FEXTRA after them
+when the integrand has too few usable points among FPOINTS at either set of parameter values.
+"""
+function check_xs(integrand::AbstractString, params)
+    for p in (params, BenchCommon.SECOND_PARAMS[])
+        p === nothing && continue
+        q = Dict{Symbol,Float64}(k => Float64(v) for (k, v) in p)
+        fev = try make_evaluator(String(integrand), Symbol[:x; sort!([k for k in keys(q) if k !== :x]; by = string)]) catch; return FPOINTS end
+        enough_real_points(fev, q) || return (FPOINTS..., FEXTRA...)
+    end
+    FPOINTS
+end
+
+# The status of an answer whose integrand has fewer than four usable points among FPOINTS: verified if its derivative is
+# the integrand at four points at least, those of FEXTRA included, and at every one that can be evaluated. A mismatch at
+# a point of FEXTRA is never `wrong`: Maxima answers its own questions about x at 0.57, and an answer may
+# be meant for the real axis only. A value below 1e-3 is not used: within the tolerance any derivative would agree with it.
+function check_extra_points(out, fev, params, npts, samples; h = 1e-5)
+    for x0 in FEXTRA
+        fx = usable_value(fev, params, x0)
+        (fx === nothing || abs(fx) < 1e-3) && continue
+        at(x) = (q = Dict{Symbol,Number}(params); q[:x] = x; answer_value(out, q))
+        Fp, Fm = at(x0 + h), at(x0 - h)
+        (Fp === nothing || Fm === nothing) && continue
+        dF = (Fp - Fm) / (2h)
+        isfinite(abs(dF)) || continue
+        abs(dF - fx) <= 2e-4 * max(abs(fx), 1.0) + 1e-7 || return (:unverified, "mismatch at the further point x=$x0: F'=$dF f=$fx")
+        npts += 1
+        push!(samples, "$x0:$(round(ComplexF64(dF); sigdigits = 5))/$(round(ComplexF64(fx); sigdigits = 5))")
+    end
+    npts >= 4 ? (:verified_numeric, "") : (:unverified, "")
+end
+
 """
     check_integral(out, integrand, reference; params = FPARAMS, certified = nothing)
 
@@ -221,7 +292,7 @@ function check_integral(out, integrand::String, reference::String; params::Dict{
         # on either side of the finite-difference stencil.
         neighbors = (try fev(ptp) catch; nothing end, try fev(ptm) catch; nothing end)
         any(v -> v === nothing || !isfinite(v) || abs(imag(v)) > 1e-9 * max(abs(v), 1.0), neighbors) && continue
-        Fp, Fm = EVAL(out, ptp), EVAL(out, ptm)
+        Fp, Fm = answer_value(out, ptp), answer_value(out, ptm)
         (Fp === nothing || Fm === nothing) && continue
         dF = (Fp - Fm) / (2h)
         (isfinite(abs(dF)) && isfinite(abs(fx))) || continue
@@ -229,12 +300,17 @@ function check_integral(out, integrand::String, reference::String; params::Dict{
         tol = 2e-4 * max(abs(fx), 1.0) + 1e-7     # a central difference of a long printed answer loses a few digits
         abs(dF - fx) <= tol || return (:wrong, "derivative mismatch at x=$x0: F'=$(dF) f=$(round(fx; sigdigits=6)); " * grade_note(:wrong))
         push!(samples, "$(x0):$(round(real(dF); sigdigits=5))/$(round(fx; sigdigits=5))")
-        F0 = EVAL(out, pt)
+        F0 = answer_value(out, pt)
         F0 === nothing || push!(Fvals, (x0, ComplexF64(F0)))
     end
-    npts >= 4 || return (:unverified, "fewer than four real points could be evaluated" *
-                                      (ncut > 0 ? " ($ncut on a branch cut of the integrand)" : "") *
-                                      "; leaves=$leaves ref=$ref; samples=" * join(samples, ","))
+    if npts < 4
+        few = "fewer than four real points could be evaluated" * (ncut > 0 ? " ($ncut on a branch cut of the integrand)" : "")
+        status, why = real_points === FPOINTS && !enough_real_points(fev, params) ?
+                      check_extra_points(out, fev, params, npts, samples) : (:unverified, "")
+        status == :verified_numeric &&
+            return (status, grade_note(status) * "; $few, further points used; Float64 x:Fprime/f=" * join(samples, ","))
+        return (:unverified, few * (isempty(why) ? "" : "; " * why) * "; leaves=$leaves ref=$ref; samples=" * join(samples, ","))
+    end
     note = grade_note(:unverified) * "; Float64 x:Fprime/f=" * join(samples, ",")
     if cev !== nothing && length(Fvals) >= 2
         agree = true

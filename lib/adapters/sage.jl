@@ -46,7 +46,7 @@ Base.isempty(b::SageBasis) = isempty(b.polys)
 
 # points of the check, with the second parameter set (lib/common.jl, integration_points)
 check_points(integrand, params) =
-    integration_points(params, Main.FPOINTS, Main.complex_sample_enabled(integrand, params), Main.FCOMPLEX_POINT)
+    integration_points(params, Main.check_xs(integrand, params), Main.complex_sample_enabled(integrand, params), Main.FCOMPLEX_POINT)
 sage_point(z) = iszero(imag(z)) ? string(real(z)) : "CC(" * string(real(z)) * "," * string(imag(z)) * ")"
 
 # one Sage process per worker (lib/adapters/sage_server.py), fed the path of a script per case; restarted if it died

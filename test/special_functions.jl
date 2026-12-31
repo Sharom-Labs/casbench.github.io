@@ -69,10 +69,7 @@ const AFFECTED = [613:615; 618:624; 631:636]
         occursin(r"hypergeom|Unintegrable|CannotIntegrate"i, r.reference) && continue
         answer = neutral(r.reference)
         status, note = PROBLEMS[i].check(answer)
-        if i == 632      # log(1 - 2.3 x) is real at three of the six points only, and four are asked: unverified for every system
-            @test status == :unverified && occursin("fewer than four real points", note) && count(':', split(note, "samples=")[2]) == 3
-            continue
-        end
+        i == 632 && @test occursin("further points used", note)      # log(1 - 2.3 x) is real at three of the six points only
         @test status == :verified_numeric
         status == :verified_numeric || @info "case $i" status note
         @test PROBLEMS[i].check(neutral("(" * r.reference * ")+x/10"))[1] == :wrong

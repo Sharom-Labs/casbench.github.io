@@ -24,7 +24,7 @@ Base.string(a::FricasAnswer) = a.text
 
 # points of the check, with the second parameter set (lib/common.jl, integration_points)
 check_points(integrand, params) =
-    integration_points(params, Main.FPOINTS, Main.complex_sample_enabled(integrand, params), Main.FCOMPLEX_POINT)
+    integration_points(params, Main.check_xs(integrand, params), Main.complex_sample_enabled(integrand, params), Main.FCOMPLEX_POINT)
 fricas_point(z, cplx) = iszero(imag(z)) ? "($(real(z))$(cplx ? "::Complex Float" : "::Float"))" :
     "complex($(real(z))::Float,$(imag(z))::Float)"
 # only the parameters the integrand uses (D is FriCAS's differentiation operator, F and others are fine as symbols)

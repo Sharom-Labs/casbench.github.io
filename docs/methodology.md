@@ -193,6 +193,16 @@ For F and H, six fixed real candidate points in (0, 1) are evaluated at
 Float64 precision. The central difference uses `h = 1e-5`; the integrand must
 be finite and real at the point and both neighboring points, and at least
 four points must be usable. The tolerance is `2e-4 * max(abs(f), 1) + 1e-7`.
+An integrand with fewer than four usable points there (`sqrt(x-2)` has none)
+is also compared at 1.3, 1.7, 2.3 and 3.1 and at six complex points in both
+half planes (`FEXTRA` in `lib/integration_check.jl`), away from its poles and
+branch cuts and where its absolute value is at least 1e-3. The answer is
+verified if at least four points agree and none disagrees. A disagreement at
+one of these further points leaves it `unverified`, not `wrong`: an answer may
+hold on the real axis only, or for the `x` at which a system's questions were
+answered. Results recorded before 2026-12-31 have no such points. A point at
+which the answer has no value (an infinity, or an expression left symbolic) is
+not usable; before that date it could end the whole check.
 The same comparison includes `0.57 + 0.125im` when a conservative local
 analyticity screen accepts the integrand with the case's fixed parameters.
 It handles arithmetic, integer and principal powers, elementary entire
