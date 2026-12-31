@@ -61,6 +61,8 @@ const UNSUPPORTED = ("Derivative", "Unintegrable", "CannotIntegrate", "RootSum",
 # function gets no translation: Giac's two-argument Zeta is not Hurwitz's, Maxima has no Hurwitz zeta, FriCAS
 # has neither. Giac's E_n is Ei(z,n), its arguments in the other order. Before 2026-11-26 these forms were
 # passed with Maple's arguments and every system rejected or misread them (bench F cases 616, 617, 628 to 630).
+# GAMMA(a,z) is the upper incomplete gamma function: uppergamma(a,z) in SymPy, whose gamma takes one argument and
+# raised a TypeError (bench F cases 625 to 627). The other systems get their names from the tables, as before.
 const NO_TRANSLATION = Dict(:giac => ("HurwitzZeta",), :maxima => ("HurwitzZeta",), :fricas => ("HurwitzZeta", "ExpIntegralE"))
 
 # the arguments of the call whose opening parenthesis is at index `open`, and the index of its closing one
@@ -88,12 +90,13 @@ end
     rewrite_arity(s, dialect) -> String
 
 Maple's Zeta(n, s, a) and Ei(n, z) as HurwitzZeta(s, a) (n = 0), ZetaDerivative (n > 0, unsupported) and
-ExpIntegralE(n, z), or Ei(z, n) for Giac; the one-argument forms are kept.
+ExpIntegralE(n, z), or Ei(z, n) for Giac, and GAMMA(a, z) as uppergamma(a, z) for SymPy; the one-argument forms
+are kept.
 """
 function rewrite_arity(s::AbstractString, dialect::Symbol)
     out = IOBuffer(); i = firstindex(s)
     while i <= lastindex(s)
-        m = match(r"\b(Zeta|Ei)\s*\(", s, i)
+        m = match(r"\b(Zeta|Ei|GAMMA)\s*\(", s, i)
         m === nothing && (print(out, s[i:end]); break)
         open = m.offset + length(m.match) - 1
         args, close = call_args(s, open)
@@ -103,6 +106,8 @@ function rewrite_arity(s::AbstractString, dialect::Symbol)
             print(out, args[1] == "0" ? "HurwitzZeta($(args[2]),$(args[3]))" : "ZetaDerivative($(join(args, ",")))")
         elseif m[1] == "Ei" && length(args) == 2
             print(out, dialect == :giac ? "Ei($(args[2]),$(args[1]))" : "ExpIntegralE($(args[1]),$(args[2]))")
+        elseif m[1] == "GAMMA" && length(args) == 2 && dialect == :sympy
+            print(out, "uppergamma($(args[1]),$(args[2]))")
         else
             print(out, m[1], "(", join(args, ","), ")")
         end
@@ -120,7 +125,7 @@ Rewrite a Maple-like expression for `dialect` (:julia, :giac, :sympy, :maxima,
 """
 function translate(s::AbstractString, dialect::Symbol)
     tbl, consts = TABLES[dialect], CONSTS[dialect]
-    occursin(r"\b(Zeta|Ei)\s*\(", s) && (s = rewrite_arity(s, dialect))
+    occursin(r"\b(Zeta|Ei|GAMMA)\s*\(", s) && (s = rewrite_arity(s, dialect))
     out = IOBuffer()
     i = firstindex(s); n = lastindex(s)
     while i <= n
