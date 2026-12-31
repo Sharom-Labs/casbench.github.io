@@ -213,17 +213,19 @@ end
 # The status of an answer whose integrand has fewer than four usable points among FPOINTS: verified if its derivative is
 # the integrand at four points at least, those of FEXTRA included, and at every one that can be evaluated. A mismatch at
 # a point of FEXTRA is never `wrong`: Maxima answers its own questions about x at 0.57, and an answer may
-# be meant for the real axis only. A value below 1e-3 is not used: within the tolerance any derivative would agree with it.
+# be meant for the real axis only. Where the integrand is small the tolerance would accept any derivative, so a point
+# counts only if the two also agree within 1 % of the integrand's value.
 function check_extra_points(out, fev, params, npts, samples; h = 1e-5)
     for x0 in FEXTRA
         fx = usable_value(fev, params, x0)
-        (fx === nothing || abs(fx) < 1e-3) && continue
+        fx === nothing && continue
         at(x) = (q = Dict{Symbol,Number}(params); q[:x] = x; answer_value(out, q))
         Fp, Fm = at(x0 + h), at(x0 - h)
         (Fp === nothing || Fm === nothing) && continue
         dF = (Fp - Fm) / (2h)
         isfinite(abs(dF)) || continue
         abs(dF - fx) <= 2e-4 * max(abs(fx), 1.0) + 1e-7 || return (:unverified, "mismatch at the further point x=$x0: F'=$dF f=$fx")
+        abs(dF - fx) <= 1e-2 * abs(fx) || continue
         npts += 1
         push!(samples, "$x0:$(round(ComplexF64(dF); sigdigits = 5))/$(round(ComplexF64(fx); sigdigits = 5))")
     end

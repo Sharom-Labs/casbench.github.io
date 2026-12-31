@@ -31,6 +31,9 @@ verdict(F, f) = check_integral(answer(F), f, "")
     # one that can't be evaluated is not verified, nor is a vanishing integrand
     @test check_integral(ValueAnswer(pt -> nothing), "sqrt(x-2)", "")[1] == :unverified
     @test verdict(x -> 0.0, "sqrt(x-2)/10^9")[1] == :unverified
+    # a small integrand is no obstacle to a right answer (bench F case 47)
+    @test verdict(x -> 2 / 3 * (x - 2)^1.5 / 10^4, "sqrt(x-2)/10^4")[1] == :verified_numeric
+    @test verdict(x -> 2 / 3 * (x - 2)^1.5 / 10^4 * 1.05, "sqrt(x-2)/10^4")[1] == :unverified
     # with four usable points in (0, 1) the check is as before, a wrong answer included
     @test !occursin("further", verdict(x -> x^3 / 3, "x^2")[2])
     @test verdict(x -> x, "x^2")[1] == :wrong

@@ -196,7 +196,8 @@ four points must be usable. The tolerance is `2e-4 * max(abs(f), 1) + 1e-7`.
 An integrand with fewer than four usable points there (`sqrt(x-2)` has none)
 is also compared at 1.3, 1.7, 2.3 and 3.1 and at six complex points in both
 half planes (`FEXTRA` in `lib/integration_check.jl`), away from its poles and
-branch cuts and where its absolute value is at least 1e-3. The answer is
+branch cuts. A point there counts only if the derivative also agrees within
+1 % of the integrand's value, which matters where that is small. The answer is
 verified if at least four points agree and none disagrees. A disagreement at
 one of these further points leaves it `unverified`, not `wrong`: an answer may
 hold on the real axis only, or for the `x` at which a system's questions were
