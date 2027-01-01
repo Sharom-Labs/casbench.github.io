@@ -283,6 +283,10 @@ verification command escape backslashes, newlines and tabs so they can be recons
 and `verify_timeout` do not change the answer's numeric status. Historical
 files have no self-check columns. Unintegrable reference cases left unevaluated
 are now `unsolved`; older results may classify them as `verified`.
+A closed form for an integral to which the source gives none (`Unintegrable`,
+`CannotIntegrate`) is checked like every other answer since 2027-01-01, and counts if it
+verifies; before, it was `unverified` and not checked. An answer that still has
+an unevaluated integral in it is none.
 
 ## Adapters
 

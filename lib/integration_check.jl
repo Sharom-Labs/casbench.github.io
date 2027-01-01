@@ -138,12 +138,15 @@ function complex_sample_enabled(source, params)
 end
 
 # an integral left unevaluated, in any system's notation: integrate(...), Integral(...), integral(...), Maxima's
-# 'integrate(...), ∫, and LaTeX \int (Compute Engine) or \mathrm{Integral}(...) (a residual integral of a partial answer).
+# 'integrate(...), Mathilda's Integrate[...], ∫, and LaTeX \int (Compute Engine) or \mathrm{Integral}(...) (a residual integral of a partial answer).
 # Anchored, so that the special functions an answer may rightly contain are not taken for one: SinIntegral,
 # CosIntegral, sin_integral(, log_integral(, exp_integral_e( (before 2026-12-04, Integral\b and integral\( matched
 # them, and \int was missed: bench F answers of Compute Engine were "returned, not checked", feedback of Arno Gourdol)
-const UNEVALUATED = r"(?<![A-Za-z_])(?:integrate|Integral|integral)\(|(?<![A-Za-z_])Integral\b|∫|\\int(?![A-Za-z])"
+const UNEVALUATED = r"(?<![A-Za-z_])(?:integrate|Integral|integral)\(|(?<![A-Za-z_])(?:Integral\b|Integrate\[)|∫|\\int(?![A-Za-z])"
 unevaluated(out) = occursin(UNEVALUATED, string(out))
+
+# whether the source gives no antiderivative, only an integral it could not do
+no_closed_form(reference) = occursin("Unintegrable", reference) || occursin("CannotIntegrate", reference)
 
 # the forms of an answer given as a list (FriCAS returns one antiderivative per case of a parameter's sign, for
 # instance two forms of ∫ 1/(a+b cos x) dx for a² > b² and a² < b²); an adapter that evaluates each form puts them,
@@ -286,12 +289,13 @@ function check_integral(out, integrand::String, reference::String; params::Dict{
     end
     s = string(out)
     leaves = leaf_count(s); ref = leaf_count(reference)
-    grade_note(st) = isempty(reference) ? "leaves=$leaves" :
+    grade_note(st) = isempty(reference) ? "leaves=$leaves" : no_closed_form(reference) ? "reference has no closed form; leaves=$leaves" :
         (g = st == :verified ? (leaves <= 2ref ? "A" : "B") : st == :wrong ? "F" : "ungraded";
          "grade=$g leaves=$leaves ref=$ref")
-    if occursin("Unintegrable", reference) || occursin("CannotIntegrate", reference)
-        return unevaluated(s) ? (:unsolved, "reference has no closed form; returned unevaluated, as the reference; " * grade_note(:unsolved)) :
-                                (:unverified, "reference has no closed form but an answer was returned; not checked; leaves=$leaves")
+    if no_closed_form(reference)
+        # the source found no formula; one that a system finds is checked like any other (until 2027-01-01 it was
+        # returned as unverified, not checked). An answer with an integral left in it is none.
+        unevaluated(s) && return (:unsolved, "reference has no closed form; returned unevaluated, as the reference; " * grade_note(:unsolved))
     end
     names = Symbol[:x; sort!(collect(keys(params)); by = string)]
     fev = try
