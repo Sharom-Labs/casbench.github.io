@@ -935,6 +935,12 @@ class Site:
                         f = line.split("\t")
                         if len(f) == 9 and not line.startswith(("#", "id\t")):
                             self._h_rows[f[0]] = f[5]
+                # the integrands with an equation of the rule's conditions put in (H_osr/equalities.jl)
+                p = self.root / "H_osr" / "equalities.tsv"
+                if p.exists():
+                    for line in p.read_text(encoding="utf-8").splitlines()[1:]:
+                        f = line.split("\t")
+                        self._h_rows[f[0]] = f[3]
             rid = name.split(" ", 1)[0]
             integrand = self._h_rows.get(rid)
             return latexify.integral(integrand) if integrand else None

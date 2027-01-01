@@ -10,8 +10,10 @@
 # is the one of bench F (lib/integration_check.jl); for a rule proved over R
 # the answer is also compared with the certified replacement up to a
 # constant, and the note says "certified: agree" or "certified: differ".
+# An equation among the conditions (m == n - 1) is put into the integrand: equalities.jl.
 
 isdefined(Main, :check_integral) || include(joinpath(@__DIR__, "..", "lib", "integration_check.jl"))
+include(joinpath(@__DIR__, "equalities.jl"))
 
 # candidate value sets; the first that satisfies the conditions is used. Every symbol of a rule's integrand
 # needs a value in each set: `t` (rubi_3_2_3_r8, r8_nondegenerate, r9) is in no F integrand, so it is added
@@ -68,7 +70,8 @@ function second_values(rule, params)
     own = Dict{Symbol,Float64}(v => params[v] for v in rule.variables if v != :x && haskey(params, v))
     integer_kept = reversed_params(Dict(k => v for (k, v) in own if !isinteger(v)))
     for cand in (reversed_params(own), merge(own, integer_kept))
-        cand == own && continue
+        cand = with_eliminated(rule, cand)
+        (cand === nothing || cand == own) && continue
         satisfies(rule.conditions, cand, rule.variables) && return merge(params, cand)
     end
     nothing
@@ -81,11 +84,15 @@ function general_values(rule, params)
     moved = Dict{Symbol,Float64}(k => params[k] + 0.5 for k in (:m, :n, :p, :q)
                                  if k in rule.variables && haskey(params, k) && params[k] < 0 && isinteger(params[k]))
     isempty(moved) && return nothing
-    cand = merge(params, moved)
+    cand = with_eliminated(rule, merge(params, moved))
+    cand === nothing && return nothing
     satisfies(rule.conditions, cand, rule.variables) ? cand : nothing
 end
 
-const RULES = read_rules()
+const SOURCE_RULES = read_rules()
+# a rule without admissible values is no problem below and keeps its text
+const RULES = [choose_values(r) === nothing ? (; r..., eliminated = Tuple{Symbol,String}[]) : eliminate_equalities(r)
+               for r in SOURCE_RULES]
 const PROBLEMS = NamedTuple[]
 let skipped = 0
     for r in RULES
@@ -94,6 +101,7 @@ let skipped = 0
             skipped += 1
             continue
         end
+        vals = something(with_eliminated(r, vals), vals)
         params = merge(Dict{Symbol,Float64}(FPARAMS), vals)        # every parameter symbol has a value; the rule's own first
         params2 = second_values(r, params)
         params3 = general_values(r, params)
@@ -113,6 +121,7 @@ let skipped = 0
                                 join(["$k=$(v)" for (k, v) in sort!(collect(vals); by = kv -> string(kv[1]))], " ") *
                                 (params2 === nothing ? "; no admissible second set" : "; second set " *
                                  join(["$k=$(params2[k])" for k in sort!(collect(keys(vals)); by = string)], " ")) *
+                                join("; $s = $v by the rule's condition" for (s, v) in r.eliminated) *
                                 "; " * r.legacy * (sample === nothing ? "; no complex analyticity asserted" : "; complex sample $sample (local syntax, poles and principal cuts screened at stencil)"),
                          accept_unsolved = false))
     end

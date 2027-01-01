@@ -198,6 +198,18 @@ recorded before are for the old value. `test/degenerate_values.jl` checks that n
 other row has a trigonometric function of parameters at a multiple of `Pi/2`, or an
 expression in parameters that vanishes.
 
+Some rules of bench H hold under an equation between their parameters: `m = n - 1`
+for `x^m*(a+b*x^n)^p`. Until 2027-01-01 a system got the integrand without a word of the condition, which is
+another integral, often without a closed form. Now the equation is solved for
+one parameter, which is replaced in the integrand, in the certified
+replacement, and in the values of both sets (`H_osr/equalities.jl`; the 28
+integrands are in `H_osr/equalities.tsv`). The parameter is chosen by a fixed rule: of those
+in the integrand in which the equation is linear, one in the exponent of a power, if there is one; of these, one that leaves the
+integrand with the fewest leaves; of these, the one that the rule's own replacement has the
+least often; of these, the first in the alphabet. No system and no result enters the
+choice. Results of these 28 rows recorded before are answers to the old
+integrands.
+
 A formula for a symbolic exponent often has no value at a negative integer
 (`hyper([1, m+1], [m+2], z)` at `m = -2`), and the value sets of bench H had
 no other negative exponents, so a rule for `m < -1` was tried at `m = -2`
