@@ -189,6 +189,15 @@ point is checked at the first set only. When Maxima asked about the
 parameters, its answer is conditioned on the first set (the oracle answers
 with its values) and the second set is not applied (the note says so).
 
+The fixed values must be no degenerate point of a problem. F case 99 had `k = 2`
+and `n = 1.5`, where the angle `(1-2*k)*Pi/n` is `-2*Pi`, the quadratic in the
+integrand has a double root, and every general formula, the source's included, divides by 0:
+no system could win it. Since 2027-01-01 that row has `k = 1` in the
+first set (`ROW_VALUES` in `F_integration/problems.jl`), for every system; results
+recorded before are for the old value. `test/degenerate_values.jl` checks that no
+other row has a trigonometric function of parameters at a multiple of `Pi/2`, or an
+expression in parameters that vanishes.
+
 A formula for a symbolic exponent often has no value at a negative integer
 (`hyper([1, m+1], [m+2], z)` at `m = -2`), and the value sets of bench H had
 no other negative exponents, so a rule for `m < -1` was tried at `m = -2`

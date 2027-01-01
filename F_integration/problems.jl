@@ -34,10 +34,14 @@ function read_sample()
 end
 
 const SAMPLE = read_sample()
+# Values of their own for the rows at which FPARAMS is a degenerate point of the problem, where the general
+# antiderivative, the source's included, has no value. Row 99: at k = 2, n = 1.5 the angle (Pi-2*k*Pi)/n is -2*Pi, the
+# quadratic has a double root, and every formula divides by sin(-2*Pi) = 0; at k = 1 the angle is -2*Pi/3.
+const ROW_VALUES = Dict(99 => Dict(:k => 1.0))
 # the two sets of parameter values of a row. An integrand with undefined functions has a choice of functions in each
 # (lib/mapleish.jl, STAND_INS), and whole numbers for the symbols in the orders of their derivatives.
 function row_params(r)
-    params, params2 = FPARAMS, FPARAMS2
+    params, params2 = merge(FPARAMS, get(ROW_VALUES, r.id, Dict{Symbol,Float64}())), FPARAMS2
     isempty(undefined_functions(r.integrand)) && return params, params2
     orders = symbolic_orders(r.integrand)
     (merge(params, Dict(FUNCTIONS => 1.0), Dict(k => 2.0 for k in orders)),
