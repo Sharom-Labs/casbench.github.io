@@ -191,6 +191,35 @@ function answer_value(out, pt)
     end
 end
 
+# the difference quotient of an answer computed by its own system with enough digits that nothing cancels, or nothing: an
+# adapter that can do that defines EVAL_DERIVATIVE(out, pt, h). Its step is far smaller than the one in Float64, whose own
+# error is too large next to a pole (bench H, (a*cos(c+d*x)+b*sin(c+d*x))^n/sin(c+d*x)^n for n = 5, at a distance of 0.0008)
+const PRECISE_STEP = 1e-8
+function precise_derivative(out, pt, h = PRECISE_STEP)
+    isdefined(Main, :EVAL_DERIVATIVE) || return nothing
+    v = try
+        Base.invokelatest(getfield(Main, :EVAL_DERIVATIVE), out, pt, h)
+    catch err
+        err isa InterruptException && rethrow()
+        nothing
+    end
+    v isa Number && isfinite(abs(v)) ? ComplexF64(v) : nothing
+end
+
+# whether a mismatch between the difference quotient and the integrand is one of the answer, not of its evaluation. The
+# values have about 15 digits, so the quotient has an error of 1e-15 |F|/h at least; and where large terms of the answer
+# cancel, the quotients to the left and to the right of the point differ by as much as they differ from the integrand,
+# while those of a smooth function agree up to h |F''|, and F'' is near the derivative of the integrand unless the answer
+# is far off; `bend` is h times that derivative.
+function resolved_mismatch(Fp, F0, Fm, fx, h, bend)
+    off = abs((Fp - Fm) / (2h) - fx)
+    values = F0 === nothing ? (Fp, Fm) : (Fp, F0, Fm)
+    1e-15 * maximum(abs, values) / h <= 0.1 * off || return false
+    F0 === nothing && return true
+    second = (Fp - 2F0 + Fm) / h
+    min(abs(second), abs(second - bend)) <= 0.1 * off
+end
+
 # whether the integrand can be checked at four of FPOINTS with these parameter values
 enough_real_points(fev, params) = count(x0 -> usable_value(fev, params, x0) !== nothing, FPOINTS) >= 4
 
@@ -274,6 +303,9 @@ function check_integral(out, integrand::String, reference::String; params::Dict{
     h = 1e-5
     npts = 0
     ncut = 0
+    nsmall = 0                               # points where the integrand is too small for the tolerance to tell
+    mismatch = String[]                      # points where the answer's derivative is not the integrand
+    nunresolved = 0                          # points where they differ and Float64 can't tell whether the answer does
     samples = String[]
     Fvals = Tuple{Float64,ComplexF64}[]      # (x0, F(x0)) for the comparison with the certified antiderivative
     for x0 in real_points
@@ -281,7 +313,7 @@ function check_integral(out, integrand::String, reference::String; params::Dict{
         fx = try fev(pt) catch err; nothing end
         (fx === nothing || !isfinite(fx)) && continue
         abs(imag(fx)) > 1e-9 * max(abs(fx), 1.0) && continue      # only points where the integrand is real
-        fx = real(fx)
+        fc, fx = fx, real(fx)                 # a small value may be imaginary: below the limit just applied
         # a point on a branch cut of the integrand (its values above and below the real axis differ) is not used: the
         # value there is only a convention (bench F case 348, where every point is on a cut; test/integration_cuts.jl)
         if on_cut(fev, pt, fx)
@@ -298,15 +330,38 @@ function check_integral(out, integrand::String, reference::String; params::Dict{
         (Fp === nothing || Fm === nothing) && continue
         dF = (Fp - Fm) / (2h)
         (isfinite(abs(dF)) && isfinite(abs(fx))) || continue
-        npts += 1
-        tol = 2e-4 * max(abs(fx), 1.0) + 1e-7     # a central difference of a long printed answer loses a few digits
-        abs(dF - fx) <= tol || return (:wrong, "derivative mismatch at x=$x0: F'=$(dF) f=$(round(fx; sigdigits=6)); " * grade_note(:wrong))
-        push!(samples, "$(x0):$(round(real(dF); sigdigits=5))/$(round(fx; sigdigits=5))")
         F0 = answer_value(out, pt)
+        tol = 2e-4 * max(abs(fx), 1.0) + 1e-7     # a central difference of a long printed answer loses a few digits
+        # where the integrand is small the tolerance accepts any small derivative, 0 included: a point at which the two
+        # don't also agree within 1 % of the integrand's value can be only the fourth, never one of the first three
+        agrees(d) = abs(d - fx) <= tol && abs(d - fc) <= 1e-2 * abs(fc)
+        digits = ""
+        if !agrees(dF)
+            d = precise_derivative(out, pt)
+            if d !== nothing
+                dF = d
+                digits = " (more digits)"
+                # nothing cancels in this one: a mismatch is the answer's
+                abs(dF - fx) <= tol ||
+                    return (:wrong, "derivative mismatch at x=$x0: F'=$(dF) f=$(round(fx; sigdigits=6))$digits; " * grade_note(:wrong))
+            elseif abs(dF - fx) > tol
+                resolved_mismatch(Fp, F0, Fm, fx, h, real(neighbors[1] - neighbors[2]) / 2) ?
+                    push!(mismatch, "derivative mismatch at x=$x0: F'=$(dF) f=$(round(fx; sigdigits=6))") : (nunresolved += 1)
+                continue
+            end
+            agrees(dF) || (nsmall += 1; continue)
+        end
+        npts += 1
+        push!(samples, "$(x0):$(round(real(dF); sigdigits=5))/$(round(fx; sigdigits=5))$digits")
         F0 === nothing || push!(Fvals, (x0, ComplexF64(F0)))
     end
-    if npts < 4
-        few = "fewer than four real points could be evaluated" * (ncut > 0 ? " ($ncut on a branch cut of the integrand)" : "")
+    length(mismatch) > nunresolved && return (:wrong, first(mismatch) * "; " * grade_note(:wrong))
+    if nunresolved + length(mismatch) > 0
+        return (:unverified, "the answer's derivative can't be computed in Float64 at $(nunresolved + length(mismatch)) points (large terms cancel); leaves=$leaves ref=$ref")
+    end
+    if npts < 3 || npts + nsmall < 4
+        few = "fewer than four real points could be evaluated" * (ncut > 0 ? " ($ncut on a branch cut of the integrand)" : "") *
+              (nsmall > 0 ? " ($nsmall where the integrand is too small for the tolerance)" : "")
         status, why = real_points === FPOINTS && !enough_real_points(fev, params) ?
                       check_extra_points(out, fev, params, npts, samples) : (:unverified, "")
         status == :verified_numeric &&

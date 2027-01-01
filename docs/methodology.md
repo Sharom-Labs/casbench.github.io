@@ -213,6 +213,22 @@ hold on the real axis only, or for the `x` at which a system's questions were
 answered. Results recorded before 2026-12-31 have no such points. A point at
 which the answer has no value (an infinity, or an expression left symbolic) is
 not usable; before that date it could end the whole check.
+An answer whose large terms cancel can have no correct digit in Float64: the
+terms of a written out antiderivative of `x^100*GAMMA(3,a*x)` (F case 625) are near
+1e140, and its derivative is 1e-68 to 1e-8. Since 2027-01-01 such an answer is not
+called wrong. Where the difference quotient does not match, or the integrand is
+too small for the tolerance to tell, the quotient is computed again with more
+digits and a step of 1e-8 by the answering system, at exact rational points, if its adapter can do
+that (SymPy, Bela, and Sage, `EVAL_DERIVATIVE`), and that value decides. For the other
+systems a mismatch is `wrong` if the values resolve it: their rounding, 15
+digits, and the difference between the quotients to the left and to the right are
+at most a tenth of it. If fewer than half of the mismatches are
+resolved, the answer is `unverified`, never verified. At three points at least the derivative must
+also agree within 1 % of the integrand's value; before, the answer 0 was
+verified where the integrand is below the tolerance (two stored results of F case
+625: Compute Engine and Sage's SymPy, both with the derivative 0). SymPy and Bela
+get all values of a point in one substitution and not one after the other, which
+took Bela 13 s a point in F case 191, for 0.03 s.
 The same comparison includes `0.57 + 0.125im` when a conservative local
 analyticity screen accepts the integrand with the case's fixed parameters.
 It handles arithmetic, integer and principal powers, elementary entire

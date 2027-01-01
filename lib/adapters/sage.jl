@@ -31,8 +31,10 @@ struct SageAnswer
     elapsed::Float64
     answer_ns::UInt64
     alternatives::Vector{SageAnswer}     # the forms of a list answer, each with its values (lib/integration_check.jl)
+    derivatives::AbstractDict            # point_key(x0, params) => difference quotient with more digits (EVAL_DERIVATIVE)
 end
-SageAnswer(text, values, elapsed, answer_ns) = SageAnswer(text, values, elapsed, answer_ns, SageAnswer[])
+SageAnswer(text, values, elapsed, answer_ns, alternatives = SageAnswer[]) =
+    SageAnswer(text, values, elapsed, answer_ns, alternatives, Dict{Any,ComplexF64}())
 Base.string(a::SageAnswer) = a.text
 
 struct SageBasis
@@ -116,6 +118,33 @@ function parse_sage_complex(s::AbstractString)
     end
 end
 
+# The difference quotient of an answer with more digits, for the check of an answer whose values cancel
+# (lib/integration_check.jl, precise_derivative): at exact rational points and parameters, with 3,000 bits, if that agrees
+# with 1,500 bits. It is computed only where the 15 digits of the values can't give the quotient to 4 digits.
+const more_digits_helper = [
+    "def _casbench_more_digits(mark, form, x, x0, values, f0):",
+    "    try:",
+    "        form = SR(form)",
+    "        if abs(CC(form.subs({x: x0, **values}))) <= 1e6 * f0: return",
+    "        h = QQ('1/100000000')",
+    "        d = (form.subs({x: x0 + h, **values}) - form.subs({x: x0 - h, **values})) / (2*h)",
+    "        low, high = ComplexField(1500)(d), ComplexField(3000)(d)",
+    "        if abs(low - high) <= abs(high) * 1e-10: print('<<' + mark + '>>', str(CC(high)))",
+    "    except Exception:",
+    "        pass"]
+# the points x0 of the check on the real axis, as (number, x0, parameters, |integrand|)
+function centers(integrand, xs; h = 1e-5)
+    out = Tuple{Int,Float64,Any,Float64}[]
+    for (i, (xv, p)) in enumerate(xs)
+        (iszero(imag(xv)) && 1 < i < length(xs) && xs[i-1][1] == ComplexF64(real(xv) - h) && xs[i+1][1] == ComplexF64(real(xv) + h)) || continue
+        q = Dict{Symbol,Float64}(k => Float64(v) for (k, v) in p); q[:x] = real(xv)
+        f0 = try abs(Mapleish.make_evaluator(integrand, collect(keys(q)))(q)) catch; continue end
+        isfinite(f0) && f0 > 0 && push!(out, (i, real(xv), p, f0))
+    end
+    out
+end
+EVAL_DERIVATIVE(ex, pt, h) = ex isa SageAnswer ? point_value(ex.derivatives, pt) : nothing
+
 function INTEGRATE_TEXT(integrand::String, var::String, params = Main.FPARAMS)
     f = Mapleish.translate(integrand, :sage)
     # the symbols of the integrand: identifiers that are not function names ("c" is a symbol even when "csc(" occurs)
@@ -179,6 +208,7 @@ function INTEGRATE_TEXT(integrand::String, var::String, params = Main.FPARAMS)
              "for _casbench_k, _casbench_form in enumerate(_casbench_forms, 1):",
              "    if len(_casbench_forms) > 1: print('<<' + 'FORM%d>>' % _casbench_k, str(_casbench_form))"]
     xs = check_points(integrand, params)
+    append!(lines, more_digits_helper)
     for (i, (xv, p)) in enumerate(xs)
         point = sage_point(xv)
         pt = join(["$k: $(v)" for (k, v) in p if k in used], ", ")
@@ -187,6 +217,13 @@ function INTEGRATE_TEXT(integrand::String, var::String, params = Main.FPARAMS)
                      "    try:\n        _casbench_value = CC(SR(_casbench_form).subs({$var: $point" * (isempty(pt) ? "" : ", " * pt) * "}))\n" *
                      "        print('<<' + _casbench_mark + '>>', str(_casbench_value))\n" *
                      "    except Exception as ex:\n        print('<<' + _casbench_mark + '>>', 'fail')")
+    end
+    for (i, x0, p, f0) in centers(integrand, xs)
+        rational(v) = (r = rationalize(BigInt, v); "QQ('$(numerator(r))/$(denominator(r))')")
+        exact = join(["$k: $(rational(v))" for (k, v) in p if k in used], ", ")
+        push!(lines, "for _casbench_k, _casbench_form in enumerate(_casbench_forms, 1):\n" *
+                     "    _casbench_mark = 'D$i' if _casbench_k == 1 else 'D$(i)_%d' % _casbench_k\n" *
+                     "    _casbench_more_digits(_casbench_mark, _casbench_form, $var, $(rational(x0)), {$exact}, $f0)")
     end
     txt, answer_ns = run_sage(join(lines, "\n") * "\n"; capture_answer=true)
     ans = marker(txt, "<<ANS>>")
@@ -201,13 +238,20 @@ function INTEGRATE_TEXT(integrand::String, var::String, params = Main.FPARAMS)
             c = parse_sage_complex(v)
             c === nothing || (vals[point_key(xv, p)] = c)
         end; vals)
+    derivatives_of(suffix) = (ds = Dict{Any,ComplexF64}();
+        for (i, x0, p, _) in centers(integrand, xs)
+            v = marker(txt, "<<D$i$suffix>>")
+            c = v === nothing ? nothing : parse_sage_complex(v)
+            c === nothing || (ds[point_key(x0, p)] = c)
+        end; ds)
     t = marker(txt, "<<TIME>>")
     elapsed = t === nothing ? NaN : parse(Float64, t)
     nf = marker(txt, "<<NFORMS>>")
     nforms = nf === nothing ? 1 : something(tryparse(Int, nf), 1)
-    alts = nforms > 1 ? [SageAnswer(something(marker(txt, "<<FORM$k>>"), ""), values_of(k == 1 ? "" : "_$k"), elapsed, answer_ns)
+    alts = nforms > 1 ? [SageAnswer(something(marker(txt, "<<FORM$k>>"), ""), values_of(k == 1 ? "" : "_$k"), elapsed, answer_ns,
+                                    SageAnswer[], derivatives_of(k == 1 ? "" : "_$k"))
                          for k in 1:nforms] : SageAnswer[]
-    SageAnswer(ans, values_of(""), elapsed, answer_ns, alts)
+    SageAnswer(ans, values_of(""), elapsed, answer_ns, alts, derivatives_of(""))
 end
 
 function GROEBNER(polys::Vector{String}, vars::Vector{String}, p::Int)

@@ -154,12 +154,35 @@ function UNSOLVED(op, out)
     false
 end
 
+# the expression with every value of `vals` put in by one call of SymPy's subs, which orders them itself: put in one by
+# one in the order of a Julia Dict, a number beside symbols still free can make an intermediate expression that takes
+# far longer than the whole (Bela, bench F case 191: 13 s a point for 0.03 s). Integer values are integers (a Piecewise
+# on re(n) needs it); with `exact` the others are the rational numbers their decimals are, 17/10 for 1.7.
+function at_values(ex, vals; exact = false)
+    value(p) = p isa AbstractFloat && isinteger(p) && abs(p) < 1e15 ? Int(p) :
+               exact && p isa Real ? getfield(S.Rational(string(p)), :o) : p
+    table = PyC.pydict()
+    for (vv, p) in vals
+        haskey(VAR, vv) && (table[getfield(VAR[vv], :o)] = value(p))
+    end
+    o = getfield(ex, :o)
+    PyC.pylen(table) == 0 || (o = o.subs(table))
+    Sym(o)
+end
 function EVAL(ex, vals)
     ex isa Sym || return ex isa Number ? ex : nothing
-    # integer-valued points are substituted as integers (a Piecewise on re(n) needs it)
-    pairs = [VAR[vv] => (p isa AbstractFloat && isinteger(p) ? Int(p) : p) for (vv, p) in vals if haskey(VAR, vv)]
-    uu = isempty(pairs) ? N(ex) : N(subs(ex, pairs...))   # subs(ex) with no pairs overflows the stack
+    uu = N(at_values(ex, vals))
     uu isa Number && !(uu isa Sym) ? uu : nothing
+end
+# the difference quotient of an answer at a real point with 20 digits, for an answer whose Float64 values cancel
+# (lib/integration_check.jl, precise_derivative): SymPy's evalf works with as many digits as the difference needs, up
+# to 2000, and raises if that isn't enough
+function EVAL_DERIVATIVE(ex, pt, h)
+    ex isa Sym && all(p -> p isa Real, values(pt)) || return nothing
+    F = at_values(ex, Dict(k => v for (k, v) in pt if k !== :x); exact = true)
+    at(x) = at_values(F, Dict(:x => x); exact = true)
+    d = getfield((at(pt[:x] + h) - at(pt[:x] - h)) / (2 * S.Rational(string(h))), :o)
+    N(Sym(d.evalf(20; maxn = 2000, strict = true)))
 end
 # Decimal evaluation is outside the measured call and never passes through
 # a binary Float64. Existing inexact answers cannot establish 80 digits.
