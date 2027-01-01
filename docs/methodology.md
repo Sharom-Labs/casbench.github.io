@@ -18,7 +18,7 @@ interpreter that can `import sympy` (set `JULIA_PYTHONCALL_EXE` to it and
 `JULIA_CONDAPKG_BACKEND=Null`, otherwise CondaPkg installs its own), and
 network access for `Pkg.instantiate`.
 
-Bela (`bela`) needs a Python with the package `sympy-bela` (0.1.7, pinned
+Bela (`bela`) needs a Python with the package `sympy-bela` (0.1.8, pinned
 in `flake.nix`): install it in the interpreter used for SymPy,
 or name another one, for instance of a virtual environment with a local
 build, in `BENCH_BELA_PYTHON`. Each system runs in its own process, and only
