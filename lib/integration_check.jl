@@ -201,7 +201,7 @@ The points x of the check for an adapter that evaluates its answer inside the sy
 when the integrand has too few usable points among FPOINTS at either set of parameter values.
 """
 function check_xs(integrand::AbstractString, params)
-    for p in (params, BenchCommon.SECOND_PARAMS[])
+    for p in (params, BenchCommon.SECOND_PARAMS[], BenchCommon.GENERAL_PARAMS[])
         p === nothing && continue
         q = Dict{Symbol,Float64}(k => Float64(v) for (k, v) in p)
         fev = try make_evaluator(String(integrand), Symbol[:x; sort!([k for k in keys(q) if k !== :x]; by = string)]) catch; return FPOINTS end
@@ -386,4 +386,30 @@ function check_two_sets(out, integrand, reference; params = FPARAMS, params2 = n
     r1[1] == :verified_numeric || return r1
     r2[1] == :verified_numeric && return (:verified_numeric, r1[2] * "; second set ($set2) verified")
     (:verified_numeric, r1[2] * "; second set ($set2) not usable: " * first(r2[2], 90))
+end
+
+"""
+    check_general_set(r, out, integrand, reference; params, params3, kwargs...)
+
+The result `r` of the check, unless the answer has no value at any point of the first set although the integrand has:
+then the result at `params3`, the first set with its negative integer exponents moved to half-integers. A formula for
+a symbolic exponent m often has no value at a negative integer (2F1(1, m+1; m+2; z), where the integral has a
+logarithm instead) and is right at every other m that the rule admits. The note says so.
+"""
+function check_general_set(r, out, integrand, reference; params, params3 = nothing, kwargs...)
+    (params3 === nothing || r[1] != :unverified) && return r
+    hasproperty(out, :asked) && getproperty(out, :asked) && return r
+    q = Dict{Symbol,Float64}(k => Float64(v) for (k, v) in params)
+    fev = try make_evaluator(integrand, Symbol[:x; sort!([k for k in keys(q) if k !== :x]; by = string)]) catch; return r end
+    enough_real_points(fev, q) || return r
+    for x0 in FPOINTS
+        v = answer_value(out, merge(q, Dict(:x => x0)))
+        v isa Number && isfinite(abs(v)) && return r          # it has a value: the first set decides
+    end
+    kw = Dict{Symbol,Any}(kwargs); kw[:complex_point] = nothing
+    g = check_integral(out, integrand, reference; params = params3, kw...)
+    used = sort!([k for k in keys(params3) if get(params, k, nothing) != params3[k]]; by = string)
+    set3 = join(["$k=$(params3[k])" for k in used], " ")
+    g[1] in (:verified_numeric, :wrong) || return r
+    (g[1], "no value at the first set, where an exponent is a negative integer; checked with $set3: " * g[2])
 end

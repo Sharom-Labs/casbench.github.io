@@ -189,6 +189,15 @@ point is checked at the first set only. When Maxima asked about the
 parameters, its answer is conditioned on the first set (the oracle answers
 with its values) and the second set is not applied (the note says so).
 
+A formula for a symbolic exponent often has no value at a negative integer
+(`hyper([1, m+1], [m+2], z)` at `m = -2`), and the value sets of bench H had
+no other negative exponents, so a rule for `m < -1` was tried at `m = -2`
+alone. Since 2027-01-01 an answer that has no value at any real point of the
+first set, where the integrand has values, is checked with each negative
+integer exponent moved up by 1/2 (`general_values` in `H_osr/problems.jl`),
+if the rule's conditions admit that. The note says so. An answer that has
+values at the first set is never checked this way.
+
 For F and H, six fixed real candidate points in (0, 1) are evaluated at
 Float64 precision. The central difference uses `h = 1e-5`; the integrand must
 be finite and real at the point and both neighboring points, and at least

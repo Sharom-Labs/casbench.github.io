@@ -74,6 +74,17 @@ function second_values(rule, params)
     nothing
 end
 
+# the first set with each negative integer exponent moved up by 1/2, if the rule admits that; for an answer that has no
+# value at the first set (lib/integration_check.jl, check_general_set). Of the sets above only the third has negative
+# exponents, all of them integers, so a rule that asks for m < -1 was tried at m = -2 alone.
+function general_values(rule, params)
+    moved = Dict{Symbol,Float64}(k => params[k] + 0.5 for k in (:m, :n, :p, :q)
+                                 if k in rule.variables && haskey(params, k) && params[k] < 0 && isinteger(params[k]))
+    isempty(moved) && return nothing
+    cand = merge(params, moved)
+    satisfies(rule.conditions, cand, rule.variables) ? cand : nothing
+end
+
 const RULES = read_rules()
 const PROBLEMS = NamedTuple[]
 let skipped = 0
@@ -85,6 +96,7 @@ let skipped = 0
         end
         params = merge(Dict{Symbol,Float64}(FPARAMS), vals)        # every parameter symbol has a value; the rule's own first
         params2 = second_values(r, params)
+        params3 = general_values(r, params)
         certified = r.real == "proved" ? r.result : nothing
         sample = analytic_complex_sample(r.integrand, params) ? FCOMPLEX_POINT : nothing
         push!(PROBLEMS, (name = r.id * " " * first(r.integrand, 70), op = :integrate_text,
@@ -92,9 +104,11 @@ let skipped = 0
                          real_points = FPOINTS,
                          complex_point = sample,
                          params2 = params2,
-                         check = o -> check_two_sets(o, r.integrand, ""; params = params, params2 = params2,
+                         params3 = params3,
+                         check = o -> check_general_set(check_two_sets(o, r.integrand, ""; params = params, params2 = params2,
                                                      certified = certified, real_points = FPOINTS,
                                                      complex_point = sample),
+                                                        o, r.integrand, ""; params = params, params3 = params3, certified = certified),
                          note = "int " * first(r.integrand, 100) * " dx; R: " * r.real * ", C: " * r.complex * "; " *
                                 join(["$k=$(v)" for (k, v) in sort!(collect(vals); by = kv -> string(kv[1]))], " ") *
                                 (params2 === nothing ? "; no admissible second set" : "; second set " *
