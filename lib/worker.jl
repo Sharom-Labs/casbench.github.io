@@ -36,6 +36,10 @@ if START == 1 || (BENCH == "G_groebner" && get(ENV, "BENCH_G_HARD", "0") == "1" 
     write_machine_info(joinpath(dirname(abspath(OUT)), "machine.txt"),
                        [("bench", BENCH), ("system", SYSTEM), ("case_budget_s", get(ENV, "BENCH_CASE_BUDGET", "")), VERSIONS()...])
 end
+# the rows without an elementary antiderivative, and the statement of a system that there is none
+const INTEGRATION = BENCH in ("F_integration", "H_osr")
+INTEGRATION && include(joinpath(@__DIR__, "nonelementary.jl"))
+const NONELEMENTARY = INTEGRATION ? nonelementary_rows(BENCH) : nothing
 const T_LOAD = time() - T_LOAD0
 START == 1 && append_record(OUT, Record(BENCH, SYSTEM, 0, "_load", "using", "verified", T_LOAD, NaN, "", "package load time"))
 
@@ -114,7 +118,11 @@ for i in START:STOP
         twall = isempty(reps) ? tf : minimum(reps)   # the harness's own wall time, the same meaning for every system
         note = prob.note
         check_elapsed = Ref(NaN)
-        status = if declined_answer(out)
+        statement = integration ? nonelementary_status(NONELEMENTARY, prob, out, SYSTEM) : nothing
+        status = if statement !== nothing
+            note = statement[2]
+            statement[1]
+        elseif declined_answer(out)
             :unsolved
         else
             check_started = time_ns()

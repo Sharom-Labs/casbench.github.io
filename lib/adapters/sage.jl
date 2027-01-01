@@ -329,6 +329,11 @@ NFACTORS(ex) = 1
 # an unevaluated integral is printed integrate(...) by Sage's own front end and integral(...) when it comes back
 # from FriCAS (algorithm='fricas'), as the direct FriCAS adapter recognises; before 2026-11-25 the second form
 # was missed and such answers were checked, then recorded as unverified instead of unsolved
+# Sage's FriCAS interface passes FriCAS's formal integral on as `integral(f, x)`, and raises where FriCAS signals an
+# error (fricas_integrator in sage/symbolic/integration/external.py), so FriCAS's documented statement that an integral
+# isn't elementary reaches this adapter (lib/nonelementary.jl)
+STATES_NONELEMENTARY(out, integrand) =
+    SAGE_ALGORITHM == "fricas" && out isa SageAnswer ? Main.fricas_statement(out.text, integrand) : nothing
 # the first answer reaches the worker as text (notify_answer), the final one as an answer object: both are judged, so
 # that the provisional record of an interrupted case is unsolved too (2026-12-05: with the object only, 46 bench H
 # cases of Compute Engine stayed "unverified" after 51bb8e1)

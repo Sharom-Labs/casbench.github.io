@@ -28,14 +28,14 @@ function make_H()
         println(io, "\\bottomrule")
     end
     println(md, "## H: OSR rules (verified / attempted and certificate agreement)\n")
-    println(md, "| system | verified / attempted | agree | differ | wrong | unsolved | unverified | error+timeout |\n|---|---|---|---|---|---|---|---|")
+    println(md, "| system | verified / attempted | no elementary antiderivative | agree | differ | wrong | unsolved | unverified | error+timeout |\n|---|---|---|---|---|---|---|---|---|")
     for s in systems
         rs = [r for r in data[s] if r.case != "_load"]
         cnt(st) = count(r -> r.status == st, rs)
         agree = count(r -> r.status in ("verified", "verified_numeric") && occursin("certified: agree", r.note), rs)
         differ = count(r -> r.status in ("verified", "verified_numeric") && occursin("certified: differ", r.note), rs)
         attempted = count(r -> r.status != "unavailable", rs)
-        println(md, "| ", H_LABEL[s], " | ", string(cnt("verified") + cnt("verified_numeric"), "/", attempted), " | ", agree, " | ", differ, " | ", cnt("wrong"), " | ", cnt("unsolved"), " | ",
+        println(md, "| ", H_LABEL[s], " | ", string(cnt("verified") + cnt("verified_numeric"), "/", attempted), " | ", cnt("verified_nonelementary"), " | ", agree, " | ", differ, " | ", cnt("wrong"), " | ", cnt("unsolved"), " | ",
                 cnt("unverified"), " | ", cnt("error") + cnt("timeout"), " |")
     end
     println(md)

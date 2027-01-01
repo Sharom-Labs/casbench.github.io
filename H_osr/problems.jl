@@ -111,6 +111,7 @@ let skipped = 0
                          args = V -> (r.integrand, "x", params),
                          real_points = FPOINTS,
                          complex_point = sample,
+                         known = r.result,         # the antiderivative that the source gives (lib/nonelementary.jl)
                          params2 = params2,
                          params3 = params3,
                          check = o -> check_general_set(check_two_sets(o, r.integrand, ""; params = params, params2 = params2,

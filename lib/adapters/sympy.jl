@@ -14,7 +14,18 @@ for (vv, obj) in (:d => d, :e => e, :f => f, :g => g, :h => h, :m => m, :p => p,
 end
 isdefined(Main, :Mapleish) || include(joinpath(@__DIR__, "..", "mapleish.jl"))
 # bench F: sympify the translated text (symbols by name are equal to the @syms ones), then integrate
-INTEGRATE_TEXT(integrand::String, var::String, params = nothing) = (t = "integrate(" * Mapleish.translate(integrand, :sympy) * ", " * var * ")"; log_input!(t); S.integrate(S.sympify(Mapleish.translate(integrand, :sympy)), S.Symbol(var)))
+function INTEGRATE_TEXT(integrand::String, var::String, params = nothing)
+    text = Mapleish.translate(integrand, :sympy)
+    log_input!("integrate(" * text * ", " * var * ")")
+    f, x = S.sympify(text), S.Symbol(var)
+    F = S.integrate(f, x)
+    # returned whole and unevaluated: whether the system can prove that there is no elementary antiderivative, in the
+    # time that the case has left
+    PyC.pyisinstance(getfield(F, :o), S.o.Integral) || return F
+    proof = prove_nonelementary(getfield(f, :o), getfield(x, :o))
+    log_input!("risch_integrate(" * text * ", " * var * ")")
+    PyC.pyis(proof, PyC.pybuiltins.None) ? F : Sym(proof)
+end
 toint(m) = Int(N(m))
 # exact rationals must enter SymPy as Sym ratios, not Julia Rationals
 sx(e) = e isa Rational ? Sym(numerator(e)) / Sym(denominator(e)) : e
@@ -68,6 +79,21 @@ def substitute_functions(expr, texts):
         expr = expr.replace(Function(name), Lambda(x, sympify(text)))
     return expr.doit()
 """, @__MODULE__).substitute_functions
+# The documentation of SymPy's risch_integrate: "If this function returns an unevaluated Integral in the result, it means
+# that it has proven that integral to be nonelementary", and it is a NonElementaryIntegral then; what the algorithm
+# doesn't cover raises NotImplementedError, and is no statement. The same call for Bela, which has SymPy's interface.
+const prove_nonelementary = PyC.pyexec(@NamedTuple{prove_nonelementary}, """
+from sympy.integrals.risch import NonElementaryIntegral, risch_integrate
+def prove_nonelementary(f, x):
+    try:
+        F = risch_integrate(f, x)
+    except Exception:
+        return None
+    return F if isinstance(F, NonElementaryIntegral) else None
+""", @__MODULE__).prove_nonelementary
+const NonElementaryIntegral = PyC.pyimport("sympy.integrals.risch").NonElementaryIntegral
+STATES_NONELEMENTARY(out, integrand) = out isa Sym && PyC.pyisinstance(getfield(out, :o), NonElementaryIntegral) ?
+    "risch_integrate returned a NonElementaryIntegral" : nothing
 # reduced Gröbner basis (grevlex) of polynomials given as strings; p == 0 for Q, else GF(p)
 isdefined(Main, :Poly) || include(joinpath(@__DIR__, "..", "poly.jl"))
 # a polynomial string with its rational coefficients reduced modulo p (SymPy's modulus= wants integers)

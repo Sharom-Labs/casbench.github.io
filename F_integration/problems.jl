@@ -53,6 +53,7 @@ function integration_problem(r)
     (name = "$(r.id) " * replace(r.file, r"\.txt$" => "") * ":" * string(r.line) * " " * first(r.integrand, 60),
      op = :integrate_text, args = V -> (r.integrand, r.var, params),
      real_points = FPOINTS, complex_point = sample,
+     known = r.reference,         # the antiderivative that the source gives (lib/nonelementary.jl)
      params2 = params2,            # the second set of parameter values (lib/integration_check.jl, check_two_sets)
      check = o -> check_two_sets(o, r.integrand, r.reference; params = params, params2 = params2,
                                  real_points=FPOINTS, complex_point=sample),

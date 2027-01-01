@@ -300,6 +300,78 @@ A closed form for an integral to which the source gives none (`Unintegrable`,
 verifies; before, it was `unverified` and not checked. An answer that still has
 an unevaluated integral in it is none.
 
+### No elementary antiderivative
+
+Some integrands of F and H have no elementary antiderivative, and for most of
+these rows no formula in other functions is known either: until 2027-01-01 no
+answer at all could be right there. Since then the rows are of three kinds,
+which `results/summary.md` reports apart.
+
+1. **Formula known.** The row is won by a formula, as before.
+2. **No elementary antiderivative.** The row is won by the system's statement
+   of that, with the status `verified_nonelementary`, or by a formula in other
+   functions that verifies. The rows are in `F_integration/nonelementary.tsv`
+   and `H_osr/nonelementary.tsv`, each with its basis: `proved`, a written
+   argument ([nonelementary.md](nonelementary.md)), or `FriCAS`, its
+   documented statement alone.
+3. **Open.** Neither is settled, and the row counts for nobody until it is.
+
+The statement must be an explicit result that the system documents as one. An
+integral returned unevaluated is `unsolved` as ever, and so is a message that
+nothing was found. Wired are:
+
+- SymPy and Bela: `risch_integrate` returns a `NonElementaryIntegral` for the
+  whole integrand. SymPy's documentation: "If this function returns an
+  unevaluated Integral in the result, it means that it has proven that
+  integral to be nonelementary"; it raises `NotImplementedError` otherwise.
+  The adapter calls it after `integrate` returned an integral, within the same
+  time limit, and the time counts as part of the answer. Other rows are timed
+  as before.
+- FriCAS, also through Sage, whose interface passes both on: a formal integral
+  of the whole integrand, if that is made of elementary functions. The user
+  guide (section Integration): "Given an elementary function to integrate,
+  FriCAS returns a formal integral as above only when it can prove that the
+  integral is not elementary and not when it cannot determine the integral";
+  likewise https://wiki.fricas.org/RischImplementationStatus. An error
+  ("implementation incomplete") is no statement, nor is a formal integral of
+  an integrand with erf, Ei, Ci, zeta, or an undefined function.
+- Not wired: Giac. Its manual says of `risch(exp(-x^2))`, returned
+  unevaluated, that the function "has no primitive expressed with the usual
+  functions", but `risch` also returns `1/sqrt(x^2+1)` unevaluated (checked
+  with Giac 2.1.0), so the output doesn't say which it is.
+- Not wired: Maxima. Its manual promises nothing for an integral returned as a
+  noun, and says that the algebraic case of the algorithm isn't implemented.
+- Not wired: the other systems, for which no such statement is known to us.
+  Corrections are welcome.
+
+The basis of FriCAS's statement is its documentation. Others say that its
+output does not distinguish a proof from a failure (S. Blake,
+https://arxiv.org/abs/2609.25616, section on reach), and it is not always
+right: two rows of F have an elementary antiderivative, which verifies, where
+FriCAS 1.4.0 returns a formal integral: 362,
+`sqrt(c-c*sec(e+f*x))/sqrt(a+a*sec(e+f*x))`, and 424,
+`sqrt(c-a^2*c*x^2)*arcsin(a*x)^3`. Both have two square roots whose quotient,
+or product, is simpler than they are, and the wiki page says that FriCAS can't
+handle dependencies between algebraic expressions. So the basis `FriCAS` is
+taken only for an integrand with at most one root of an expression in `x`,
+those in the derivatives of its inverse functions included; with more, the row
+is open. In FriCAS's own columns a row with this basis confirms itself, so the
+summary counts these rows apart. No row has this basis where a proof is known.
+
+A statement is `wrong` if the source gives an elementary antiderivative that
+verifies, `unverified` on an open row, and `unsolved` on another row with a
+formula. A verified elementary formula, of whichever system, takes a row out
+of the second kind at once.
+
+A formula may use the functions of a standard reference (NIST DLMF, Abramowitz
+and Stegun) or of widely used software, such as Owen's T. A function that is
+defined as the integral asked for is none. The benchmark must be able to
+calculate the value without trusting the answer: today the value of an answer
+comes from the answering system itself (`EVAL`), or from the adapter's
+evaluator, and its difference quotient is compared with the integrand, which
+the benchmark calculates independently in plain Julia. A row moves from the
+second kind to the first when such a formula is verified.
+
 ## Adapters
 
 `lib/adapters/{giac,symbolics,sympy,symj,symengine,groebner,msolve}.jl` define the same

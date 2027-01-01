@@ -210,6 +210,8 @@ NFACTORS(ex) = 1
 # that the provisional record of an interrupted case is unsolved too (2026-12-05: with the object only, 46 bench H
 # cases of Compute Engine stayed "unverified" after 51bb8e1)
 UNSOLVED(op, out) = (out isa FricasAnswer || out isa AbstractString) && occursin(r"integral\(|integrate\(", string(out))
+# FriCAS's documented statement that an integral isn't elementary (lib/nonelementary.jl)
+STATES_NONELEMENTARY(out, integrand) = out isa FricasAnswer ? Main.fricas_statement(out.text, integrand) : nothing
 CLEARCACHE() = nothing
 function VERSIONS()
     v = try

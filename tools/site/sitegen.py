@@ -77,10 +77,11 @@ SOURCES = [
 NOT_REPRODUCED = ("Third-party 12000.org scores from the Summer 2024 edition are not rerun here. Systems not run: Reduce (not in nixpkgs), Rubi (it needs "
                   "Mathematica), Mathematica and Maple (proprietary); Singular.jl does not precompile on Julia 1.13 at the "
                   "pinned versions, so Singular runs through SageMath.")
-STATUSES = ("verified", "verified_numeric", "wrong", "unverified", "unsolved", "unavailable", "error", "timeout")
+STATUSES = ("verified", "verified_numeric", "verified_nonelementary", "wrong", "unverified", "unsolved", "unavailable", "error", "timeout")
 STATUS_HELP = {
     "verified": "historical check passed, or an exact or symbolic check passed",
     "verified_numeric": "answer passed its numeric check",
+    "verified_nonelementary": "the system states that there is no elementary antiderivative, and that is right (benches F and H)",
     "wrong": "returned, and the check failed",
     "unverified": "returned, but the check could not evaluate it",
     "unsolved": "returned unevaluated or incomplete, or the system declared that it cannot",
@@ -165,7 +166,7 @@ PROVENANCE = ("An AI assistant wrote the harness, the adapters, the task files o
               "(Sources, below). Earlier changes were reviewed by the author; the current reorientation awaits contributor review. The statuses and times are produced by the scripts, "
               "not by the assistant. A person decides what is reported upstream.")
 # status word -> site-kit tone (SPEC 0.4, section 5): one tone per word across the site
-BADGE_TONES = {"verified": "good", "verified_numeric": "good", "wrong": "bad", "unverified": "info", "unsolved": "alt-dashed",
+BADGE_TONES = {"verified": "good", "verified_numeric": "good", "verified_nonelementary": "good", "wrong": "bad", "unverified": "info", "unsolved": "alt-dashed",
                "unavailable": "neutral-dashed", "error": "warn-dashed", "timeout": "warn",
                "verified_symbolic": "good", "verify_timeout": "warn", "verify_unsolved": "alt-dashed"}
 
@@ -391,7 +392,7 @@ def etime(r):
     return r["t_warm_s"] if math.isfinite(r["t_warm_s"]) else r["t_first_s"]
 
 
-SOLVED_STATUSES = {"verified", "verified_numeric", "verified_symbolic"}
+SOLVED_STATUSES = {"verified", "verified_numeric", "verified_symbolic", "verified_nonelementary"}
 TIMED_STATUSES = SOLVED_STATUSES | {"wrong", "unverified", "unsolved"}   # the statuses a table shows a time for
 # the badge tones as spreadsheet colours (font, fill), for the conditional formats of the XLSX tables
 TONE_FILLS = {"good": ("065F46", "D1FAE5"), "bad": ("991B1B", "FEE2E2"), "info": ("1E40AF", "DBEAFE"),
@@ -541,6 +542,7 @@ def viz_chart(series, title, ylabel, log=False):
 
 STATUS_COLORS = {
     "verified": "#176b4d", "verified_numeric": "#237c8f", "verified_symbolic": "#315aab",
+    "verified_nonelementary": "#4b7f52",
     "wrong": "#a72c31", "unverified": "#7353a3", "unsolved": "#9a5b06",
     "unavailable": "#68717e", "error": "#a23f73", "timeout": "#76502d",
 }

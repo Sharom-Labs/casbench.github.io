@@ -55,7 +55,7 @@ end
     # the worker decides with the adapter's UNSOLVED, the same test as the final status
     worker = read(joinpath(@__DIR__, "..", "lib", "worker.jl"), String)
     @test occursin("unsolved = declined_answer(answer)", worker)
-    @test occursin("status = if declined_answer(out)", worker)
+    @test occursin(r"elseif declined_answer\(out\)\s+:unsolved", worker)
 end
 
 # A system that declines by an exception has not solved the problem; it has not crashed either (issue 8: SymJIntegrate's
