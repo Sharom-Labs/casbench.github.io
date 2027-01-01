@@ -198,6 +198,18 @@ integer exponent moved up by 1/2 (`general_values` in `H_osr/problems.jl`),
 if the rule's conditions admit that. The note says so. An answer that has
 values at the first set is never checked this way.
 
+F cases 607 to 609 have undefined functions `f(x)` and `g(x)` and their
+derivatives, one of a symbolic order `m`. Until 2027-01-01 every system got an error of the
+harness. Now SymPy, Bela, Maxima, FriCAS, Giac, and the Sage interfaces get them as undefined functions of
+their own language; the symbolic order goes to SymPy, Bela, and Maxima only, since the
+others have no such derivative. The adapters without a
+translation report `unsupported function`. A negative order
+`Derivative(-2)(f)(x)` names an antiderivative: the lowest one in
+the integrand becomes the undefined function. The check puts two concrete smooth functions in for
+`f` and for `g` (`STAND_INS` in `lib/mapleish.jl`), other ones in the second set of parameter values,
+where `m` is 3 and not 2. An answer is verified only if it verifies with both
+choices: with one alone it stays `unverified`.
+
 For F and H, six fixed real candidate points in (0, 1) are evaluated at
 Float64 precision. The central difference uses `h = 1e-5`; the integrand must
 be finite and real at the point and both neighboring points, and at least

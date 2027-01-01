@@ -60,6 +60,14 @@ end
 PARTFRAC(f, x) = apart(f, x)
 
 const PyC = SymPyPythonCall.PythonCall
+const substitute_functions = PyC.pyexec(@NamedTuple{substitute_functions}, """
+from sympy import Function, Lambda, Symbol, sympify
+def substitute_functions(expr, texts):
+    x = Symbol("x")
+    for name, text in texts.items():
+        expr = expr.replace(Function(name), Lambda(x, sympify(text)))
+    return expr.doit()
+""", @__MODULE__).substitute_functions
 # reduced Gröbner basis (grevlex) of polynomials given as strings; p == 0 for Q, else GF(p)
 isdefined(Main, :Poly) || include(joinpath(@__DIR__, "..", "poly.jl"))
 # a polynomial string with its rational coefficients reduced modulo p (SymPy's modulus= wants integers)
@@ -167,10 +175,19 @@ function at_values(ex, vals; exact = false)
     end
     o = getfield(ex, :o)
     PyC.pylen(table) == 0 || (o = o.subs(table))
+    # the functions of the check put in for the undefined f and g (lib/mapleish.jl, stand_in), and their derivatives taken
+    if haskey(vals, Mapleish.FUNCTIONS)
+        choice = Int(vals[Mapleish.FUNCTIONS])
+        o = substitute_functions(o, PyC.pydict(f => Mapleish.stand_in(f, choice, :sympy) for f in ("f", "g")))
+    end
     Sym(o)
 end
 function EVAL(ex, vals)
     ex isa Sym || return ex isa Number ? ex : nothing
+    if haskey(vals, Mapleish.FUNCTIONS)       # first the functions of x and their derivatives, then the point
+        ex = at_values(ex, Dict(k => v for (k, v) in vals if k !== :x))
+        vals = Dict(:x => vals[:x])
+    end
     uu = N(at_values(ex, vals))
     uu isa Number && !(uu isa Sym) ? uu : nothing
 end

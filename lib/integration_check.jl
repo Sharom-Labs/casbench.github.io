@@ -429,17 +429,22 @@ function check_two_sets(out, integrand, reference; params = FPARAMS, params2 = n
     r1 = check_integral(out, integrand, reference; params, kwargs...)
     params2 === nothing && return r1
     if hasproperty(out, :asked) && getproperty(out, :asked)
+        haskey(params2, FUNCTIONS) && r1[1] == :verified_numeric &&
+            return (:unverified, r1[2] * "; not checked with other functions for f and g: the system's questions were answered with the first set")
         return (r1[1], r1[2] * "; second set not applied: the system's questions about the parameters were answered with the first set")
     end
     r1[1] in (:verified_numeric, :unverified) || return r1
-    used = sort!([k for k in keys(params2) if occursin(Regex("\\b$k\\b"), integrand)]; by = string)
-    any(k -> get(params, k, nothing) != params2[k], used) || return r1     # no parameter changes: nothing more to check
+    functions = haskey(params2, FUNCTIONS)      # an integrand with undefined functions
+    used = sort!([k for k in keys(params2) if uses_parameter(k, integrand)]; by = string)
+    functions || any(k -> get(params, k, nothing) != params2[k], used) || return r1     # no parameter changes: nothing more to check
     kw = Dict{Symbol,Any}(kwargs); kw[:complex_point] = nothing
     r2 = check_integral(out, integrand, reference; params = params2, kw...)
-    set2 = join(["$k=$(params2[k])" for k in used], " ")
+    set2 = join(["$k=$(params2[k])" for k in used], " ") * (functions ? " and other functions for f and g" : "")
     r2[1] == :wrong && return (:wrong, "second parameter set ($set2): " * r2[2])
     r1[1] == :verified_numeric || return r1
     r2[1] == :verified_numeric && return (:verified_numeric, r1[2] * "; second set ($set2) verified")
+    # an undefined function stands for every function: one choice of it alone verifies nothing
+    functions && return (:unverified, r1[2] * "; second set ($set2) not usable: " * first(r2[2], 90))
     (:verified_numeric, r1[2] * "; second set ($set2) not usable: " * first(r2[2], 90))
 end
 

@@ -132,9 +132,10 @@ const more_digits_helper = [
     "        if abs(low - high) <= abs(high) * 1e-10: print('<<' + mark + '>>', str(CC(high)))",
     "    except Exception:",
     "        pass"]
-# the points x0 of the check on the real axis, as (number, x0, parameters, |integrand|)
+# the points x0 of the check on the real axis, as (number, x0, parameters, |integrand|), without undefined functions
 function centers(integrand, xs; h = 1e-5)
     out = Tuple{Int,Float64,Any,Float64}[]
+    isempty(Mapleish.undefined_functions(integrand)) || return out
     for (i, (xv, p)) in enumerate(xs)
         (iszero(imag(xv)) && 1 < i < length(xs) && xs[i-1][1] == ComplexF64(real(xv) - h) && xs[i+1][1] == ComplexF64(real(xv) + h)) || continue
         q = Dict{Symbol,Float64}(k => Float64(v) for (k, v) in p); q[:x] = real(xv)
@@ -154,6 +155,7 @@ function INTEGRATE_TEXT(integrand::String, var::String, params = Main.FPARAMS)
     pt = join(["$k: $(v)" for (k, v) in params if k in used], ", ")
     # the sign of each parameter is assumed as its fixed value has it (Maxima asks otherwise)
     assumptions = ["assume($k " * (params[k] > 0 ? ">" : "<") * " 0)" for k in used if params[k] != 0]
+    functions = Mapleish.undefined_functions(integrand)
     # Giac through Sage: Sage's giac interface raises on any output containing "error" and reads Giac's warnings
     # ("Simplification assuming c near 0", "Warning, integration of abs or sign assumes ...") as the answer; the
     # integral is computed with the base Expect._eval_line into a Giac variable, read back afterwards, and only a
@@ -186,6 +188,7 @@ function INTEGRATE_TEXT(integrand::String, var::String, params = Main.FPARAMS)
         "        if _casbench_msgs: raise RuntimeError('answer unreadable through the Sage interface: Giac reprints messages each time it is evaluated (' + _casbench_msgs[0] + ')')\n" *
         "        _casbench_answer = _casbench_giac_text"
     lines = ["var('" * join(unique([var; string.(used)]), " ") * "')", assumptions...,
+             ("$f = function('$f')" for f in functions)...,
              (SAGE_ALGORITHM == "giac" ? ["from sage.interfaces.expect import Expect", "giac.eval('threads:=1')",
                                           "Expect._eval_line(giac, 'casbench_F:=\"casbench_unset\":;', allow_use_file=False)"] : String[])...,
              "t0 = walltime()",
@@ -208,13 +211,16 @@ function INTEGRATE_TEXT(integrand::String, var::String, params = Main.FPARAMS)
              "for _casbench_k, _casbench_form in enumerate(_casbench_forms, 1):",
              "    if len(_casbench_forms) > 1: print('<<' + 'FORM%d>>' % _casbench_k, str(_casbench_form))"]
     xs = check_points(integrand, params)
+    # the functions of a parameter set put in for the undefined ones (lib/mapleish.jl, stand_in)
+    with_functions(p) = isempty(functions) ? "" : ".substitute_function({" *
+        join(("$f: ($(Mapleish.stand_in(f, Int(p[Mapleish.FUNCTIONS]), :sage))).function($var)" for f in functions), ", ") * "})"
     append!(lines, more_digits_helper)
     for (i, (xv, p)) in enumerate(xs)
         point = sage_point(xv)
         pt = join(["$k: $(v)" for (k, v) in p if k in used], ", ")
         push!(lines, "for _casbench_k, _casbench_form in enumerate(_casbench_forms, 1):\n" *
                      "    _casbench_mark = 'V$i' if _casbench_k == 1 else 'V$(i)_%d' % _casbench_k\n" *
-                     "    try:\n        _casbench_value = CC(SR(_casbench_form).subs({$var: $point" * (isempty(pt) ? "" : ", " * pt) * "}))\n" *
+                     "    try:\n        _casbench_value = CC(SR(_casbench_form)$(with_functions(p)).subs({$var: $point" * (isempty(pt) ? "" : ", " * pt) * "}))\n" *
                      "        print('<<' + _casbench_mark + '>>', str(_casbench_value))\n" *
                      "    except Exception as ex:\n        print('<<' + _casbench_mark + '>>', 'fail')")
     end
@@ -344,7 +350,7 @@ function VERIFY_INTEGRAL_COMMAND(answer::String, integrand::String, variable::St
     words = unique([m.match for m in eachmatch(r"\b[A-Za-z_][A-Za-z_0-9]*\b", f)
                     if !occursin(Regex("\\b" * m.match * "\\("), f) && !(m.match in ("pi", "I", "E"))])
     symbols = join(unique([variable; words]), " ")
-    lines = ["var(" * repr(symbols) * ")", "_casbench_integrand = SR(" * f * ")", "_casbench_answer = SR(" * answer * ")"]
+    lines = ["var(" * repr(symbols) * ")", ("$f = function('$f')" for f in Mapleish.undefined_functions(integrand))..., "_casbench_integrand = SR(" * f * ")", "_casbench_answer = SR(" * answer * ")"]
     if SAGE_ALGORITHM == "giac"
         push!(lines, "r = giac('simplify(diff((' + str(giac(_casbench_answer)) + '),' + str(giac(" * variable * ")) + ')-(' + str(giac(_casbench_integrand)) + '))')")
     elseif SAGE_ALGORITHM == "maxima"
